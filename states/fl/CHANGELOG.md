@@ -16,3 +16,8 @@ Each update adds an entry here: the date, what was checked, and how many documen
 
 - **fl-statutes**: 0 added, 0 changed, 0 removed, 24993 unchanged (688 requests, 0 errors)
 - **fl-opinions**: 36 added, 0 changed, 0 removed, 6 unchanged (45 requests, 0 errors)
+
+## 2026-11-30
+
+- **fl-statutes**: 0 added, 0 changed, 0 removed, 24993 unchanged (698 requests, 0 errors)
+- **fl-opinions**: 29 added, 0 changed, 0 removed, 10 unchanged (45 requests, 0 errors)
