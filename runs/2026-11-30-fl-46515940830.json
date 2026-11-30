@@ -1,0 +1,56 @@
+{
+  "run_id": "46515940830",
+  "finished_at": "2026-11-30T22:56:29+00:00",
+  "state": "fl",
+  "collections": [
+    {
+      "collection": "fl-statutes",
+      "counts": {
+        "added": 0,
+        "changed": 0,
+        "unchanged": 24993,
+        "removed": 0,
+        "errors": 0,
+        "chapters": 638,
+        "requests": 698
+      },
+      "errors": [],
+      "full_run": true
+    },
+    {
+      "collection": "fl-opinions",
+      "counts": {
+        "added": 29,
+        "changed": 0,
+        "unchanged": 10,
+        "errors": 0,
+        "requests": 45
+      },
+      "errors": []
+    }
+  ],
+  "guards": [
+    {
+      "collection_path": "states/fl/statutes",
+      "existing_files": 24993,
+      "added": 0,
+      "modified": 0,
+      "deleted": 0,
+      "shrunk_over_half": [],
+      "deleted_files": [],
+      "ok": true,
+      "problems": []
+    },
+    {
+      "collection_path": "states/fl/opinions",
+      "existing_files": 36,
+      "added": 29,
+      "modified": 1,
+      "deleted": 0,
+      "shrunk_over_half": [],
+      "deleted_files": [],
+      "ok": true,
+      "problems": []
+    }
+  ]
+}
