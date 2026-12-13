@@ -145,7 +145,7 @@ def run(budget: int) -> dict:
         return {"collection": "fl-opinions", "skipped": "token missing (add COURTLISTENER_TOKEN secret)",
                 "counts": {"requests": 0, "errors": 0}}
     state = json.loads(STATE_PATH.read_text()) if STATE_PATH.exists() else {}
-    fetcher = PoliteFetcher(delay=75.0, retries=4)
+    fetcher = PoliteFetcher(delay=75.0, retries=4, timeout=120)
     headers = {"Authorization": f"Token {token}"}
     counts = {"added": 0, "changed": 0, "unchanged": 0, "errors": 0, "requests": 0}
     errors: list[str] = []
@@ -167,7 +167,14 @@ def run(budget: int) -> dict:
                         continue
                     if fetcher.count >= limit:
                         break
-                    page = get_json(search_url(court, after, before, query))
+                    try:
+                        page = get_json(search_url(court, after, before, query))
+                    except FetchError as exc:
+                        # One stuck search (CourtListener sometimes times out) skips only
+                        # this pass; its cursor is unchanged, so next week picks it up.
+                        counts["errors"] += 1
+                        errors.append(f"search {pname}/{court}/{kind}: {exc}")
+                        continue
                     results = page.get("results", [])
                     if kind == "backlog" and not results:
                         cstate["backlog_done"] = True

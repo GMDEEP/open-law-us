@@ -102,3 +102,37 @@ def test_existing_court_copy_is_moved_into_rule_amendments(tmp_path):
     assert [f.parent.parent.name for f in files] == ["rule-amendments"]
     assert common.read_doc(files[0])[0]["topic_tags"] == ["parenting-plan", "rule-amendment"]
     assert validate.validate(tmp_path) == []
+
+
+def test_stuck_search_skips_only_that_pass(tmp_path, monkeypatch):
+    import fl_opinions
+    calls = []
+
+    class FakeFetcher:
+        def __init__(self, **kw):
+            self.count = 0
+
+        def get(self, url, headers=None):
+            self.count += 1
+            calls.append(url)
+            if len(calls) == 1:
+                raise common.FetchError("Read timed out. (read timeout=60)")
+            return type("R", (), {"json": lambda self: {"results": []}})()
+
+    monkeypatch.setenv("COURTLISTENER_TOKEN", "x")
+    monkeypatch.setattr(fl_opinions, "PoliteFetcher", FakeFetcher)
+    monkeypatch.setattr(fl_opinions, "STATE_PATH", tmp_path / "_state.json")
+    result = fl_opinions.run(45)
+    assert result["counts"]["errors"] == 1
+    assert len(calls) > 1  # later searches still ran
+    assert "search family/fla/new" in result["errors"][0]
+
+
+def test_guard_error_rate_threshold():
+    import guard
+    summary = {"counts": {"requests": 4, "errors": 1}}
+    strict = guard.check("states/does-not-exist", summary, False)
+    assert strict["ok"]  # missing collection short-circuits
+    path = "states/fl/opinions"
+    assert not guard.check(path, summary, False)["ok"]
+    assert guard.check(path, summary, False, max_error_rate=0.25)["ok"]
