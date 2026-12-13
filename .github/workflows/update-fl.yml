@@ -66,7 +66,10 @@ jobs:
         run: python scripts/fl_opinions.py --budget 45 --summary /tmp/opinions.json
 
       - name: Safety check (opinions)
-        run: python scripts/guard.py states/fl/opinions --summary /tmp/opinions.json --report /tmp/guard-opinions.json
+        # Opinions only ever add files, and a failed search is retried next week, so a
+        # stray CourtListener timeout shouldn't block the whole update. Still stops if
+        # more than a quarter of requests fail (API down, token revoked).
+        run: python scripts/guard.py states/fl/opinions --summary /tmp/opinions.json --report /tmp/guard-opinions.json --max-error-rate 0.25
 
       - name: Build indexes and validate
         run: |
