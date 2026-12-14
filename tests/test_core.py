@@ -96,13 +96,13 @@ def test_existing_court_copy_is_moved_into_rule_amendments(tmp_path):
     (tmp_path / "states").mkdir()
     # a name the rule regex does not match, so the family pass files it under fla/
     res = _opinion_result(42, "Amendments to the Florida Family Law Rules")
-    text = "Parenting plan and time-sharing forms."
+    text = "Parenting plan, time-sharing and child support forms."
     assert fl_opinions.save_opinion(res, text, "fla", False, root=tmp_path) == "added"
     assert [f.parent.parent.name for f in (tmp_path / "states/fl/opinions").rglob("*.md")] == ["fla"]
     fl_opinions.save_opinion(res, text, "fla", True, root=tmp_path)
     files = list((tmp_path / "states/fl/opinions").rglob("*.md"))
     assert [f.parent.parent.name for f in files] == ["rule-amendments"]
-    assert common.read_doc(files[0])[0]["topic_tags"] == ["parenting-plan", "rule-amendment", "time-sharing"]
+    assert common.read_doc(files[0])[0]["topic_tags"] == ["child-support", "parenting-plan", "rule-amendment", "time-sharing"]
     assert validate.validate(tmp_path) == []
 
 
@@ -156,11 +156,20 @@ def test_family_search_keeps_only_family_cases(tmp_path):
     assert save(3, "The Florida Bar v. Jane Lawyer", "False statements in an alimony case. Alimony.") == "skipped"
     assert save(4, "John Doe v. State of Florida", "Paternity of the child. Child support.") == "skipped"
     assert skip == {1, 2, 3, 4}
-    # core family terms twice, or a family-law chapter citation
-    assert save(5, "Ostrovskiy v. Iunakova", "After deducting alimony and child support payments.") == "added"
-    assert save(6, "Smith v. Smith", "The order is reversed under section 61.13001, Florida Statutes.") == "added"
+    skip.clear()
+    # a family-law statute citation alone does not make a family case
+    assert save(7, "Mintz Truppman, P.A. v. Cozen O'Connor",
+                "A claim for alimony was not cognizable under section 88.031.") == "skipped"
+    assert save(8, "Floridians Against Increased Rates, Inc. v. Clark",
+                "Compare section 61.30 (child support findings) and section 61.08 (alimony findings).") == "skipped"
+    # core family terms 3 times, or once with a family-court signal
+    assert save(5, "Ostrovskiy v. Iunakova", "L.T. Case No. 062024DR019659AXXXCE. "
+                "After deducting alimony and child support payments.") == "added"
+    assert save(6, "Smith v. Smith", "The former wife appeals the parenting plan.") == "added"
+    assert save(9, "Doe v. Doe", "Alimony, child support and equitable distribution.") == "added"
     names = sorted(p.name.split("-")[0] for p in (tmp_path / "states/fl/opinions").rglob("*.md"))
-    assert names == ["5", "6"]
+    assert names == ["5", "6", "9"]
+    assert skip == {7, 8}
 
 
 def test_corrected_opinion_replaces_the_original(tmp_path):
