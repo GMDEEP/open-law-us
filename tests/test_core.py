@@ -96,11 +96,13 @@ def test_existing_court_copy_is_moved_into_rule_amendments(tmp_path):
     (tmp_path / "states").mkdir()
     # a name the rule regex does not match, so the family pass files it under fla/
     res = _opinion_result(42, "Amendments to the Florida Family Law Rules")
-    fl_opinions.save_opinion(res, "Parenting plan forms.", "fla", False, root=tmp_path)
-    fl_opinions.save_opinion(res, "Parenting plan forms.", "fla", True, root=tmp_path)
+    text = "Parenting plan and time-sharing forms."
+    assert fl_opinions.save_opinion(res, text, "fla", False, root=tmp_path) == "added"
+    assert [f.parent.parent.name for f in (tmp_path / "states/fl/opinions").rglob("*.md")] == ["fla"]
+    fl_opinions.save_opinion(res, text, "fla", True, root=tmp_path)
     files = list((tmp_path / "states/fl/opinions").rglob("*.md"))
     assert [f.parent.parent.name for f in files] == ["rule-amendments"]
-    assert common.read_doc(files[0])[0]["topic_tags"] == ["parenting-plan", "rule-amendment"]
+    assert common.read_doc(files[0])[0]["topic_tags"] == ["parenting-plan", "rule-amendment", "time-sharing"]
     assert validate.validate(tmp_path) == []
 
 
@@ -136,3 +138,80 @@ def test_guard_error_rate_threshold():
     path = "states/fl/opinions"
     assert not guard.check(path, summary, False)["ok"]
     assert guard.check(path, summary, False, max_error_rate=0.25)["ok"]
+
+
+def test_family_search_keeps_only_family_cases(tmp_path):
+    import fl_opinions
+    (tmp_path / "states").mkdir()
+    skip = set()
+
+    def save(cid, case, text):
+        return fl_opinions.save_opinion(_opinion_result(cid, case), text, "fla", False, root=tmp_path, skip=skip)
+
+    # one passing mention, or a Bar / criminal case, is not a family case
+    assert save(1, "In Re: Certification of Need for Additional Judges",
+                "Child support enforcement hearing officers. Relocation of the courthouse.") == "skipped"
+    assert save(2, "City of Tallahassee v. Police Benevolent Association",
+                "Victims certified for protective or relocation services.") == "skipped"
+    assert save(3, "The Florida Bar v. Jane Lawyer", "False statements in an alimony case. Alimony.") == "skipped"
+    assert save(4, "John Doe v. State of Florida", "Paternity of the child. Child support.") == "skipped"
+    assert skip == {1, 2, 3, 4}
+    # core family terms twice, or a family-law chapter citation
+    assert save(5, "Ostrovskiy v. Iunakova", "After deducting alimony and child support payments.") == "added"
+    assert save(6, "Smith v. Smith", "The order is reversed under section 61.13001, Florida Statutes.") == "added"
+    names = sorted(p.name.split("-")[0] for p in (tmp_path / "states/fl/opinions").rglob("*.md"))
+    assert names == ["5", "6"]
+
+
+def test_corrected_opinion_replaces_the_original(tmp_path):
+    import fl_opinions
+    import validate
+    (tmp_path / "states").mkdir()
+    text = " ".join(f"Rule 12.{i} is amended to read as shown in the appendix." for i in range(60))
+    original = dict(_opinion_result(100, "In re: Amendments to Florida Family Law Rules"),
+                    dateFiled="2024-02-22", docketNumber="SC2024-0072")
+    corrected = dict(original, cluster_id=101, dateFiled="2024-03-15", docketNumber="SC2024-0072 CORRECTED (2)")
+    skip, removed = set(), []
+    assert fl_opinions.save_opinion(original, text, "fla", True, root=tmp_path, skip=skip) == "added"
+    assert fl_opinions.save_opinion(corrected, "CORRECTED OPINION " + text, "fla", True, root=tmp_path,
+                                    skip=skip, removed=removed) == "added"
+    assert [p.name.split("-")[0] for p in removed] == ["100"] and skip == {100}
+    # the original turning up again is not saved next to the correction
+    assert fl_opinions.save_opinion(original, text, "fla", True, root=tmp_path, skip=skip) == "skipped"
+    # a different opinion in the same case (e.g. after comments) is kept
+    later = dict(original, cluster_id=102, dateFiled="2024-09-01")
+    assert fl_opinions.save_opinion(later, "On consideration of the comments, we adopt the final forms. "
+                                    "Time-sharing and parenting plan forms.", "fla", True, root=tmp_path) == "added"
+    names = sorted(p.name.split("-")[0] for p in (tmp_path / "states/fl/opinions").rglob("*.md"))
+    assert names == ["101", "102"]
+    assert validate.validate(tmp_path) == []
+
+
+def test_saved_opinions_are_not_downloaded_again(tmp_path, monkeypatch):
+    import fl_opinions
+    calls = []
+    saved = tmp_path / "fla/2026/500-x.md"
+    saved.parent.mkdir(parents=True)
+    saved.write_text("saved")
+    hits = [{"cluster_id": 500, "dateFiled": "2026-12-09", "opinions": [{"id": 9}]},
+            {"cluster_id": 501, "dateFiled": "2026-12-10", "opinions": [{"id": 10}]}]
+
+    class FakeFetcher:
+        def __init__(self, **kw):
+            self.count = 0
+
+        def get(self, url, headers=None):
+            self.count += 1
+            calls.append(url)
+            results = hits if "/search/" in url and "Amendments" not in url else []  # family searches only
+            return type("R", (), {"json": lambda self: {"results": results}})()
+
+    monkeypatch.setenv("COURTLISTENER_TOKEN", "x")
+    monkeypatch.setattr(fl_opinions, "PoliteFetcher", FakeFetcher)
+    monkeypatch.setattr(fl_opinions, "STATE_PATH", tmp_path / "_state.json")
+    (tmp_path / "_state.json").write_text(
+        '{"family": {"fla": {"newest": "2026-12-01", "oldest": "2020-01-01"}}, "skip_clusters": [501]}')
+    result = fl_opinions.run(45)
+    assert not [u for u in calls if "/opinions/" in u]  # 500 is saved, 501 was ruled out
+    assert result["counts"]["unchanged"] >= 1 and result["counts"]["skipped"] >= 1
+    assert "dateFiled+asc" in calls[0]  # newer-than-cursor search goes oldest first
