@@ -8,6 +8,10 @@ Free accounts are rate-limited (about 5 requests a minute, 50 an hour and 125 a
 day), so requests are spaced 75 seconds apart and each run uses a fixed request
 budget (default 45, under the hourly limit): newly filed opinions first, then a slice of the
 backlog, going back in time. Progress is kept in states/fl/opinions/_state.json.
+
+Only real family cases are kept from the family search (see is_family_case), a
+corrected re-release of an opinion replaces the earlier version instead of being
+saved next to it, and opinions already saved are not downloaded again.
 """
 from __future__ import annotations
 
@@ -28,7 +32,8 @@ from common import ROOT, FetchError, PoliteFetcher, read_doc, redact_emails, tod
 API = "https://www.courtlistener.com/api/rest/v4"
 COURTS = {"fla": "Supreme Court of Florida", "fladistctapp": "District Court of Appeal of Florida"}
 QUERY = ('("dissolution of marriage" OR "parenting plan" OR "time-sharing" OR "timesharing" '
-         'OR "child support" OR "alimony" OR "equitable distribution" OR "relocation" '
+         'OR "child support" OR "alimony" OR "equitable distribution" OR "parental relocation" '
+         'OR "61.13001" '
          'OR "paternity" OR "chapter 61")')
 TOPICS = {
     "dissolution": r"dissolution of marriage",
@@ -41,6 +46,16 @@ TOPICS = {
     "paternity": r"\bpaternity\b",
     "domestic-violence": r"domestic violence|injunction for protection",
 }
+# The family search also matches court-administration, public-records, Bar discipline
+# and criminal opinions that mention "relocation" or "child support" in passing.
+# A family-search hit is kept only if it passes is_family_case.
+CORE_TOPICS = ("dissolution", "parenting-plan", "time-sharing", "child-support", "alimony",
+               "equitable-distribution", "paternity")
+FAMILY_CHAPTERS = {"61", "88", "741", "742", "751", "752", "753"}
+NOT_FAMILY_CASE = re.compile(
+    r"^(the\s+)?florida\s+bar\s+v\.|^in\s+re:?\s+certification\s+of\s+need"
+    r"|\bv\.\s+state(\s+of\s+florida)?\b|^state(\s+of\s+florida)?\s+v\.", re.I)
+SAME_OPINION = 0.8  # word-overlap share at which two same-docket texts are one opinion
 RULE_QUERY = '(caseName:("In re: Amendments" OR "In re Amendments") AND (rule OR rules))'
 # Each profile: (state key, courts, query, extra topic tag, share of the run's request budget)
 PROFILES = [
@@ -75,8 +90,38 @@ def cited_statutes(text: str) -> list[str]:
     return sorted(set(found), key=lambda s: [int(p) for p in s.split(".")])[:100]
 
 
+def is_family_case(case: str, text: str) -> bool:
+    """True for a family-law case: not a Bar, criminal or judges-certification case, and
+    it cites a family-law chapter or uses the core family terms at least twice."""
+    if NOT_FAMILY_CASE.search(case):
+        return False
+    if any(s.split(".")[0] in FAMILY_CHAPTERS for s in cited_statutes(text)):
+        return True
+    low = text.lower()
+    return sum(len(re.findall(TOPICS[t], low)) for t in CORE_TOPICS) >= 2
+
+
+def docket_key(docket: str | None) -> str:
+    """'SC2024-0072 CORRECTED (2)' and 'SC2024-0072' are the same case."""
+    return re.sub(r"\s*corrected\b.*$", "", docket or "", flags=re.I).strip().upper()
+
+
+def _shingles(text: str) -> set[str]:
+    words = re.findall(r"[a-z0-9]+", text.lower())
+    return {" ".join(words[i:i + 5]) for i in range(max(len(words) - 4, 1))}
+
+
+def same_opinion(a: str, b: str) -> bool:
+    """True when two texts are versions of one opinion (e.g. original and corrected)."""
+    sa, sb = _shingles(a), _shingles(b)
+    return bool(sa | sb) and len(sa & sb) / len(sa | sb) >= SAME_OPINION
+
+
 def search_url(court: str, filed_after: str | None, filed_before: str | None, query: str = QUERY) -> str:
-    params = {"type": "o", "court": court, "q": query, "order_by": "dateFiled desc",
+    # Newer-than-cursor searches go oldest first, so a page cut short by the request
+    # budget leaves the cursor before the opinions it did not reach.
+    order = "dateFiled asc" if filed_after else "dateFiled desc"
+    params = {"type": "o", "court": court, "q": query, "order_by": order,
               "stat_Published": "on"}
     if filed_after:
         params["filed_after"] = filed_after
@@ -85,8 +130,14 @@ def search_url(court: str, filed_after: str | None, filed_before: str | None, qu
     return f"{API}/search/?{urlencode(params)}"
 
 
-def save_opinion(res: dict, text: str, court: str, rule_profile: bool, root: Path = ROOT) -> str:
-    """Write one opinion to exactly one file and return 'added'/'changed'/'unchanged'.
+def save_opinion(res: dict, text: str, court: str, rule_profile: bool, root: Path = ROOT,
+                 skip: set | None = None, removed: list | None = None) -> str:
+    """Write one opinion to exactly one file and return 'added'/'changed'/'unchanged'/'skipped'.
+
+    'skipped' means it was not saved: a family-search hit that is not a family case, or
+    an older version of an opinion already saved. Its cluster id goes into `skip` so it
+    is never downloaded again. A newer version (e.g. a corrected opinion, same docket and
+    nearly the same text) replaces the older file; replaced files are added to `removed`.
 
     The family search and the rule-amendment search can both return the same Florida
     Supreme Court opinion (e.g. probate-rule amendments that mention relocation). Every
@@ -99,6 +150,11 @@ def save_opinion(res: dict, text: str, court: str, rule_profile: bool, root: Pat
     cid = int(res["cluster_id"])
     case = res.get("caseName") or "Unknown"
     is_rule = rule_profile or bool(RULE_CASE.search(case))
+    skip = set() if skip is None else skip
+    removed = [] if removed is None else removed
+    if not is_rule and not is_family_case(case, text):
+        skip.add(cid)
+        return "skipped"
     # Service lists in opinions name private lawyers; keep only government emails.
     body = redact_emails(f"# {case}\n\n{text}")
     tags = set(tags_for(text)) | ({"rule-amendment"} if is_rule else set())
@@ -114,6 +170,23 @@ def save_opinion(res: dict, text: str, court: str, rule_profile: bool, root: Pat
         else:
             path = other  # keep the file that already exists
             tags |= old_tags
+    docket = res.get("docketNumber") or ""
+    versions = []  # other saved versions of this opinion: (date_filed, cluster id, path)
+    for other in sorted((root / "states/fl/opinions").glob("*/*/*.md")) if docket_key(docket) else []:
+        old = read_doc(other)
+        if (other != path and old and old[0].get("cl_cluster_id") != cid
+                and docket_key(old[0].get("docket")) == docket_key(docket) and same_opinion(old[1], body)):
+            versions.append((str(old[0].get("date_filed") or ""), int(old[0]["cl_cluster_id"]), other))
+    if versions and max(versions)[:2] > (filed, cid):
+        skip.add(cid)  # a newer version is already saved
+        if path.exists():
+            path.unlink()
+            removed.append(path)
+        return "skipped"
+    for _, old_cid, other in versions:
+        other.unlink()  # this opinion supersedes the older version
+        skip.add(old_cid)
+        removed.append(other)
     meta = {
         "id": f"fl/opinions/{cid}",
         "jurisdiction": "fl",
@@ -123,7 +196,7 @@ def save_opinion(res: dict, text: str, court: str, rule_profile: bool, root: Pat
         "court_id": court,
         "court_name": res.get("court") or COURTS[court],
         "case_name": case,
-        "docket": res.get("docketNumber") or "",
+        "docket": docket,
         "date_filed": filed,
         "cl_cluster_id": cid,
         "precedential_status": res.get("status") or "",
@@ -147,8 +220,11 @@ def run(budget: int) -> dict:
     state = json.loads(STATE_PATH.read_text()) if STATE_PATH.exists() else {}
     fetcher = PoliteFetcher(delay=75.0, retries=4, timeout=120)
     headers = {"Authorization": f"Token {token}"}
-    counts = {"added": 0, "changed": 0, "unchanged": 0, "errors": 0, "requests": 0}
+    counts = {"added": 0, "changed": 0, "unchanged": 0, "removed": 0, "skipped": 0, "errors": 0, "requests": 0}
     errors: list[str] = []
+    skip = set(state.get("skip_clusters", []))
+    removed: list = []
+    opinions_dir = STATE_PATH.parent
 
     def get_json(url: str):
         if fetcher.count >= budget:
@@ -181,7 +257,17 @@ def run(budget: int) -> dict:
                     for res in results:
                         if fetcher.count >= limit:
                             break
-                        for op_ref in res.get("opinions", []):
+                        cid = int(res["cluster_id"])
+                        saved = list(opinions_dir.glob(f"*/*/{cid}-*.md"))
+                        # A rule-amendment hit filed under a court folder is fetched again
+                        # so save_opinion can move it into rule-amendments/.
+                        misplaced = bool(extra_tag) and saved and all(
+                            p.parent.parent.name != RULE_FOLDER for p in saved)
+                        refs = res.get("opinions", [])
+                        if cid in skip or (saved and not misplaced):
+                            counts["unchanged" if saved else "skipped"] += 1
+                            refs = []  # already saved or ruled out: no download
+                        for op_ref in refs:
                             try:
                                 op = get_json(f"{API}/opinions/{op_ref['id']}/")
                             except FetchError as exc:
@@ -191,7 +277,8 @@ def run(budget: int) -> dict:
                             text = opinion_text(op).strip()
                             if not text:
                                 continue
-                            counts[save_opinion(res, text, court, bool(extra_tag))] += 1
+                            counts[save_opinion(res, text, court, bool(extra_tag),
+                                                skip=skip, removed=removed)] += 1
                             break  # lead opinion only
                         filed = res.get("dateFiled")
                         if filed:
@@ -205,6 +292,8 @@ def run(budget: int) -> dict:
         counts["errors"] += 1
         errors.append(str(exc))
     counts["requests"] = fetcher.count
+    counts["removed"] = len(removed)
+    state["skip_clusters"] = sorted(skip)
     state["last_run"] = date.today().isoformat()
     STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
     STATE_PATH.write_text(json.dumps(state, indent=2) + "\n")
