@@ -21,3 +21,7 @@ Each update adds an entry here: the date, what was checked, and how many documen
 
 - **fl-statutes**: 0 added, 0 changed, 0 removed, 24993 unchanged (688 requests, 0 errors)
 - **fl-opinions**: 24 added, 0 changed, 0 removed, 10 unchanged (45 requests, 0 errors)
+
+## 2026-12-13 (recovered)
+
+- **fl-opinions**: 10 added from the unmerged 2026-11-30 run (PR #13), which main did not have.
