@@ -29,3 +29,7 @@ Each update adds an entry here: the date, what was checked, and how many documen
 ## 2026-12-14 (recovered)
 
 - **fl-opinions**: 5 added from the unmerged 2026-11-30 run (PR #13) that main did not have. 5 others from that run were left out: 4 are not family law and 1 is an older version of an opinion already saved (SC2026-0690).
+
+## 2026-12-14 (family check)
+
+- **fl-opinions**: 0 added, 0 changed, 2 removed (cleanup, no fetch): a family-law statute citation no longer qualifies a case on its own, so two cases that are not family law were removed: Mintz Truppman v. Cozen O'Connor (attorney fees) and Floridians Against Increased Rates v. Clark (utility rates)

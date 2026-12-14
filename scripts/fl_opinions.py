@@ -51,7 +51,10 @@ TOPICS = {
 # A family-search hit is kept only if it passes is_family_case.
 CORE_TOPICS = ("dissolution", "parenting-plan", "time-sharing", "child-support", "alimony",
                "equitable-distribution", "paternity")
-FAMILY_CHAPTERS = {"61", "88", "741", "742", "751", "752", "753"}
+# Family-court signals: a domestic-relations ("DR") lower-court case number, or the
+# parties called former husband / former wife. Statute citations are not a signal:
+# fee-dispute and utility-rate opinions cite chapter 61 or 88 by analogy.
+FAMILY_COURT = re.compile(r"\d{2}[- ]?DR[- ]?\d|\bformer (husband|wife)\b", re.I)
 NOT_FAMILY_CASE = re.compile(
     r"^(the\s+)?florida\s+bar\s+v\.|^in\s+re:?\s+certification\s+of\s+need"
     r"|\bv\.\s+state(\s+of\s+florida)?\b|^state(\s+of\s+florida)?\s+v\.", re.I)
@@ -92,13 +95,13 @@ def cited_statutes(text: str) -> list[str]:
 
 def is_family_case(case: str, text: str) -> bool:
     """True for a family-law case: not a Bar, criminal or judges-certification case, and
-    it cites a family-law chapter or uses the core family terms at least twice."""
+    either the core family terms appear at least 3 times, or at least once in an opinion
+    with a family-court signal (see FAMILY_COURT)."""
     if NOT_FAMILY_CASE.search(case):
         return False
-    if any(s.split(".")[0] in FAMILY_CHAPTERS for s in cited_statutes(text)):
-        return True
     low = text.lower()
-    return sum(len(re.findall(TOPICS[t], low)) for t in CORE_TOPICS) >= 2
+    core = sum(len(re.findall(TOPICS[t], low)) for t in CORE_TOPICS)
+    return core >= 3 or (core >= 1 and bool(FAMILY_COURT.search(text)))
 
 
 def docket_key(docket: str | None) -> str:
