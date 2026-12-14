@@ -21,3 +21,7 @@ Each update adds an entry here: the date, what was checked, and how many documen
 
 - **fl-statutes**: 0 added, 0 changed, 0 removed, 24993 unchanged (688 requests, 0 errors)
 - **fl-opinions**: 24 added, 0 changed, 0 removed, 10 unchanged (45 requests, 0 errors)
+
+## 2026-12-14
+
+- **fl-opinions**: 0 added, 0 changed, 12 removed (cleanup, no fetch): 9 opinions that are not family law (judges certification, public records, Florida Bar discipline, criminal) and 3 older versions replaced by a corrected opinion (SC2024-0072, SC2023-1321)
