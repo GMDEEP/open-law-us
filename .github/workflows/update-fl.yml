@@ -4,10 +4,6 @@
 name: update-florida
 
 on:
-  # Pushing a branch named run/<anything> starts a full update (useful when the
-  # Actions page can't be reached). The branch can be deleted afterwards.
-  push:
-    branches: ["run/**"]
   schedule:
     - cron: "17 8 * * 1"   # Mondays 08:17 UTC (about 4 AM Eastern)
   workflow_dispatch:
@@ -29,7 +25,7 @@ permissions:
   contents: write
   pull-requests: write
   issues: write
-  statuses: write
+  actions: write   # to start the validate workflow on the update branch
 
 jobs:
   update:
@@ -39,9 +35,9 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       RUN_ID: ${{ github.run_id }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
           cache: pip
@@ -49,10 +45,17 @@ jobs:
       - run: pip install -r requirements.txt
 
       - name: Fetch statutes
+        env:
+          CHAPTERS: ${{ inputs.chapters }}
         run: |
-          ARGS=""
-          if [ -n "${{ inputs.chapters }}" ]; then ARGS="--chapters ${{ inputs.chapters }}"; fi
-          python scripts/fl_statutes.py $ARGS --summary /tmp/statutes.json
+          if [ -n "$CHAPTERS" ]; then
+            if ! [[ "$CHAPTERS" =~ ^[0-9A-Za-z,]+$ ]]; then
+              echo "::error::chapters must be a comma list like 61,90"; exit 1
+            fi
+            python scripts/fl_statutes.py --chapters "$CHAPTERS" --summary /tmp/statutes.json
+          else
+            python scripts/fl_statutes.py --summary /tmp/statutes.json
+          fi
 
       - name: Safety check (statutes)
         run: |
@@ -107,12 +110,9 @@ jobs:
             gh issue create --title "Florida weekly update ready $(date -u +%Y-%m-%d)" \
               --body-file /tmp/issue-pr.md --label automated-update
           fi
-          # PRs opened by this token don't trigger other workflows, so report the
-          # checks that just passed in this run as the required "validate" status.
-          gh api "repos/${{ github.repository }}/statuses/$(git rev-parse HEAD)" \
-            -f state=success -f context=validate \
-            -f description="Schema, source allowlist, hashes, privacy scan and tests passed in the update run" \
-            -f target_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/$RUN_ID" >/dev/null
+          # PRs opened by this token don't trigger pull_request workflows, but a
+          # workflow_dispatch does, so run the real validate checks on the branch.
+          gh workflow run validate.yml --ref "$BRANCH"
 
       - name: Record a no-change run
         if: steps.record.outputs.changed == 'false'
