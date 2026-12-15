@@ -33,3 +33,8 @@ Each update adds an entry here: the date, what was checked, and how many documen
 ## 2026-12-14 (family check)
 
 - **fl-opinions**: 0 added, 0 changed, 2 removed (cleanup, no fetch): a family-law statute citation no longer qualifies a case on its own, so two cases that are not family law were removed: Mintz Truppman v. Cozen O'Connor (attorney fees) and Floridians Against Increased Rates v. Clark (utility rates)
+
+## 2026-12-15
+
+- **fl-statutes**: 0 added, 0 changed, 0 removed, 24993 unchanged (688 requests, 0 errors)
+- **fl-opinions**: 31 added, 0 changed, 0 removed, 12 unchanged (45 requests, 0 errors)
