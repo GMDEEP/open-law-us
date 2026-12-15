@@ -27,6 +27,7 @@ TITLES_URL = BASE + "?Mode=View%20Statutes&Submenu=1&Tab=statutes"
 SOURCE_NAME = "Online Sunshine (The Florida Legislature)"
 LEVELS = {"Subsection", "Paragraph", "SubParagraph", "SubSubParagraph", "SubSubSubParagraph"}
 ROMAN = re.compile(r"^[IVXLC]+$")
+SECTION_NUMBER = re.compile(r"[0-9]+[A-Z]?\.[0-9]+[0-9A-Za-z]*")
 
 
 def clean(text: str) -> str:
@@ -127,7 +128,8 @@ def parse_chapter(html: str, chapter_path: str, edition: str, title_num: str,
         if num_el is None:
             continue
         number = clean(num_el.get_text())
-        if not re.match(r"^\d+[A-Z]?\.\d+", number):
+        # The number becomes a file name, so it must match in full (no "/" or "..").
+        if not SECTION_NUMBER.fullmatch(number):
             continue
         cat_el = sec.find(class_="CatchlineText") or sec.find(class_="Catchline")
         catchline = clean(cat_el.get_text(" ")) if cat_el else ""
@@ -202,6 +204,7 @@ def run(args) -> dict:
     counts = {"added": 0, "changed": 0, "unchanged": 0, "removed": 0, "errors": 0, "chapters": 0}
     errors: list[str] = []
     seen: set[str] = set()
+    statutes_root = (out_root / "states/fl/statutes").resolve()
     wanted = {c.strip().zfill(4) for c in args.chapters.split(",")} if args.chapters else None
 
     for roman, tname in list_titles(fetcher):
@@ -225,6 +228,10 @@ def run(args) -> dict:
                 continue
             counts["chapters"] += 1
             for rel, meta, text in docs:
+                if not (out_root / rel).resolve().is_relative_to(statutes_root):
+                    counts["errors"] += 1
+                    errors.append(f"{chapter_path}: unsafe path {rel!r} skipped")
+                    continue
                 seen.add(rel)
                 result = write_if_changed(out_root / rel, meta, text)
                 counts[result] += 1
