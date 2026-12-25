@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import time
 import urllib.robotparser
@@ -13,9 +14,13 @@ from urllib.parse import urlparse
 import requests
 import yaml
 
+# Sites can reach the operator through the repo URL. A contact email is added
+# only when OPEN_LAW_CONTACT_EMAIL is set, so none is published in the code.
+_CONTACT = os.environ.get("OPEN_LAW_CONTACT_EMAIL", "").strip()
 USER_AGENT = (
-    "open-law-us/1.0 (+https://github.com/GMDEEP/open-law-us; "
-    "contact: stewart@leadmachinellc.com)"
+    "open-law-us/1.0 (+https://github.com/GMDEEP/open-law-us"
+    + (f"; contact: {_CONTACT}" if _CONTACT else "")
+    + ")"
 )
 ROOT = Path(__file__).resolve().parent.parent
 _SOURCES = json.loads((ROOT / "scripts" / "allowed_sources.json").read_text())

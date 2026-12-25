@@ -224,3 +224,43 @@ def test_saved_opinions_are_not_downloaded_again(tmp_path, monkeypatch):
     assert not [u for u in calls if "/opinions/" in u]  # 500 is saved, 501 was ruled out
     assert result["counts"]["unchanged"] >= 1 and result["counts"]["skipped"] >= 1
     assert "dateFiled+asc" in calls[0]  # newer-than-cursor search goes oldest first
+
+
+def _tiny_pdf(text: str) -> bytes:
+    """A one-page PDF with one line of text, built by hand (no extra packages)."""
+    stream = f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode()
+    objs = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R"
+        b" /Resources << /Font << /F1 5 0 R >> >> >>",
+        b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    out, offsets = bytearray(b"%PDF-1.4\n"), []
+    for i, body in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % i + body + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1)
+    out += b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, xref)
+    return bytes(out)
+
+
+def test_pdf_text_extraction_still_works(tmp_path):
+    import fl_rules
+    pdf = tmp_path / "rules.pdf"
+    pdf.write_bytes(_tiny_pdf("RULE 1.010. SCOPE"))
+    assert any("RULE 1.010" in ln for ln in fl_rules.pdf_lines(pdf))
+
+
+def test_user_agent_has_no_hardcoded_email(monkeypatch):
+    import importlib
+    assert "@" not in common.USER_AGENT
+    monkeypatch.setenv("OPEN_LAW_CONTACT_EMAIL", "ops@example.org")
+    try:
+        assert "contact: ops@example.org" in importlib.reload(common).USER_AGENT
+    finally:
+        monkeypatch.delenv("OPEN_LAW_CONTACT_EMAIL")
+        importlib.reload(common)
