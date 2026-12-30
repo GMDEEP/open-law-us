@@ -248,11 +248,60 @@ def test_dissent_alone_is_never_saved_as_the_opinion(tmp_path):
     skip = set()
     res = _opinion_result(300, "In re Amendments to Rules Regulating the Florida Bar")
     for text in ("LABARGA, J., dissenting.\n\nI cannot agree.", "MU\u00d1IZ, C.J., concurring in part and dissenting in part. I",
-                 "SASSO, J., specially concurring.\nI write"):
+                 "SASSO, J., specially concurring.\nI write", "BLACK, Judge, dissenting.\nI",
+                 "Supreme Court of Florida\nNo. SC2025-1\n\nLAWSON, A.C.J., dissenting.\nI", "*461\nLABARGA, J., dissenting.\nI"):
         assert fl_opinions.save_opinion(res, text, "fla", True, root=tmp_path, skip=skip) == "skipped"
-    assert skip == {300} and _saved(tmp_path) == {}
+    assert skip == set() and _saved(tmp_path) == {}  # tried again if the ruling is added later
+    assert fl_opinions.decision_text([{"id": 1, "type": "dissent"}], None) == ""  # not even downloaded
     ruling = "LaROSE, Judge.\nThe former wife appeals. BLACK, J., dissenting."
     assert not fl_opinions.is_separate_opinion(ruling)
+
+
+def test_most_complete_version_wins_and_a_revised_ruling_is_kept(tmp_path):
+    import fl_opinions
+    full, text, _, _ = _twins()
+    short = text[:int(len(text) * 0.88)]  # still over 80% the same words
+    later = dict(full, cluster_id=203, dateFiled="2026-09-01")
+    for name, first, second, expected in (
+            ("same-day-shorter", (full, text), (dict(full, cluster_id=203), short), ["200"]),
+            ("same-day-longer", (full, short), (dict(full, cluster_id=203), text), ["203"]),
+            ("corrected", (full, text), (later, "CORRECTED OPINION " + text), ["203"]),
+            ("corrected-but-cut", (full, text), (later, "CORRECTED OPINION " + short), ["200"]),
+            ("revised", (full, text), (later, "REVISED OPINION " + text), ["200", "203"])):
+        for order in ((first, second), (second, first)):
+            root = tmp_path / name / order[0][0]["dateFiled"] / str(order[0][0]["cluster_id"])
+            (root / "states").mkdir(parents=True)
+            for res, body in order:
+                fl_opinions.save_opinion(res, body, "fla", True, root=root)
+            assert sorted(_saved(root)) == expected, name
+
+
+def test_failed_download_is_retried_by_the_next_run(tmp_path, monkeypatch):
+    import fl_opinions
+    hits = [{"cluster_id": 1, "dateFiled": "2026-12-05", "opinions": [{"id": 1, "type": "lead-opinion"}, {"id": 2, "type": "dissent"}]},
+            {"cluster_id": 3, "dateFiled": "2026-12-09", "opinions": [{"id": 3, "type": "combined-opinion"}]}]
+    saved = []
+
+    class FakeFetcher:
+        def __init__(self, **kw):
+            self.count = 0
+
+        def get(self, url, headers=None):
+            self.count += 1
+            if "/opinions/2/" in url:
+                raise common.FetchError("Read timed out.")
+            first = "/search/" in url and "filed_after" in url and "Amendments" not in url and "court=fla&" in url
+            return type("R", (), {"json": lambda self: {"plain_text": "PER CURIAM."} if "/opinions/" in url
+                                  else {"results": hits if first else []}})()
+
+    monkeypatch.setenv("COURTLISTENER_TOKEN", "x")
+    monkeypatch.setattr(fl_opinions, "PoliteFetcher", FakeFetcher)
+    monkeypatch.setattr(fl_opinions, "STATE_PATH", tmp_path / "_state.json")
+    monkeypatch.setattr(fl_opinions, "save_opinion", lambda res, *a, **k: saved.append(res["cluster_id"]) or "added")
+    (tmp_path / "_state.json").write_text('{"family": {"fla": {"newest": "2026-12-01", "oldest": "2020-01-01"}}}')
+    result = fl_opinions.run(45)
+    assert saved == [3] and result["counts"]["errors"] == 1  # never saved with the dissent missing
+    assert '"newest": "2026-12-01"' in (tmp_path / "_state.json").read_text()
 
 
 def test_court_opinion_comes_before_the_dissent():

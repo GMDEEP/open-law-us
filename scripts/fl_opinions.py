@@ -59,13 +59,17 @@ NOT_FAMILY_CASE = re.compile(
     r"^(the\s+)?florida\s+bar\s+v\.|^in\s+re:?\s+certification\s+of\s+need"
     r"|\bv\.\s+state(\s+of\s+florida)?\b|^state(\s+of\s+florida)?\s+v\.", re.I)
 SAME_OPINION = 0.8  # word-overlap share at which two same-docket texts are one opinion
+COMPLETE = 0.9  # a version with fewer words than this share of the other has parts missing
 PARTIAL_COPY = 0.9  # share of the shorter ruling found in the longer text (see is_partial_copy)
 # A case can list its opinions in any order. Whole decisions come first, then the parts
 # of a split decision with the court's own opinion ahead of concurrences and dissents.
 WHOLE_TYPES = ("combined-opinion", "unanimous-opinion")
-PART_TYPES = ("lead-opinion", "plurality-opinion", "concurrence-opinion", "in-part-opinion", "dissent")
-SEPARATE_OPINION = re.compile(
-    r"[^\W\d_][\w.\u2019' -]{1,40},\s*(?:C\.\s*)?J\.,\s*(?:[\w-]+[ ,]+){0,6}?(?:concurring|dissenting)\b")
+LEAD_TYPES = ("lead-opinion", "plurality-opinion")
+SEPARATE_TYPES = ("concurrence-opinion", "in-part-opinion", "dissent")
+# The line that names who wrote an opinion: "PER CURIAM." or "LaROSE, Judge." or "MUNIZ, C.J.,"
+AUTHOR_LINE = re.compile(
+    r"^[^\w\n]*(?:\d+\s+)?(?:PER CURIAM|(?=[^,\n]*[^\W\d_a-z]{2})[^\W\d_][\w.\u2019' -]{1,40},\s*"
+    r"(?:(?:A\.\s*)?(?:C\.\s*)?JJ?\.|(?:(?:Acting|Chief|Associate|Senior)\s+)*Judge))([^\n]{0,120})", re.M)
 RULE_QUERY = '(caseName:("In re: Amendments" OR "In re Amendments") AND (rule OR rules))'
 # Each profile: (state key, courts, query, extra topic tag, share of the run's request budget)
 PROFILES = [
@@ -149,22 +153,49 @@ def is_partial_copy(short: str, full: str) -> bool:
 
 
 def is_separate_opinion(text: str) -> bool:
-    """True when the text opens with one judge's dissent or concurrence, not the ruling."""
-    return bool(SEPARATE_OPINION.match(text.strip()))
+    """True when the first author named is a dissenting or concurring judge, not the court."""
+    author = AUTHOR_LINE.search(text)
+    return bool(author and re.search(r"\b(concurring|dissenting)\b", author.group(1)))
+
+
+def is_newer_version(old: tuple, new: tuple) -> bool | None:
+    """Compare two opinions from one docket, each given as (date_filed, docket, text).
+
+    None: two different decisions, keep both. True: `new` should replace `old`.
+    False: `old` should stay. Texts filed on different days are one decision only if the
+    later one is a corrected release; a revised opinion changes the ruling. The later
+    version wins, or on the same day the longer one, but never one with parts missing.
+    """
+    def rank(version):
+        filed, docket, text = version
+        corrected = bool(CORRECTED.search(text[:1500]) or re.search("corrected", docket, re.I))
+        return filed, corrected, len(text.split())
+
+    a, b = rank(old), rank(new)
+    if a[0] != b[0] and not max(a, b)[1]:
+        return None
+    short, full = sorted((old[2], new[2]), key=lambda t: len(t.split()))
+    if not same_opinion(short, full) and not is_partial_copy(short.split("\n", 1)[-1], full):
+        return None
+    if min(a[2], b[2]) < COMPLETE * max(a[2], b[2]):
+        return b[2] > a[2]
+    return b >= a
 
 
 def decision_text(refs: list[dict], fetch) -> str:
-    """Text of one decision, the court's opinion first. `fetch(ref)` returns an API opinion."""
-    order = {t: i for i, t in enumerate(WHOLE_TYPES + PART_TYPES)}
+    """Text of one decision, the court's opinion first, or '' if only separate opinions are
+    listed. `fetch(ref)` returns an API opinion."""
+    order = {t: i for i, t in enumerate(WHOLE_TYPES + LEAD_TYPES + SEPARATE_TYPES)}
     parts: list[str] = []
     for ref in sorted(refs, key=lambda r: order.get(r["type"], len(order)) if r.get("type") else 0):
         kind = ref.get("type")
-        if parts and kind not in PART_TYPES:
-            break  # addendum, rehearing order and the like
+        is_part = kind in LEAD_TYPES + SEPARATE_TYPES
+        if (parts and not is_part) or (not parts and kind in SEPARATE_TYPES):
+            break  # an addendum or the like, or a dissent without the ruling
         text = opinion_text(fetch(ref)).strip()
         if text:
             parts.append(text)
-            if kind not in PART_TYPES:
+            if not is_part:
                 break  # the whole decision is in this one text
     return "\n\n".join(parts)
 
@@ -194,10 +225,10 @@ def save_opinion(res: dict, text: str, court: str, rule_profile: bool, root: Pat
 
     'skipped' means it was not saved: a family-search hit that is not a family case, a
     dissent or concurrence without the ruling, or a lesser version of an opinion already
-    saved. Its cluster id goes into `skip` so it is never downloaded again. A newer version
-    (e.g. a corrected opinion, same docket and nearly the same text) replaces the older
-    file, and a complete copy replaces a partial one (see is_partial_copy). The file that
-    stays takes over the published citation; replaced files are added to `removed`.
+    saved. Its cluster id goes into `skip` so it is never downloaded again, except for a
+    lone dissent, as the ruling may still be added to it. A corrected or more complete
+    version replaces the saved one (see is_newer_version). The file that stays takes over
+    the published citation; replaced files are added to `removed`.
 
     The family search and the rule-amendment search can both return the same Florida
     Supreme Court opinion (e.g. probate-rule amendments that mention relocation). Every
@@ -240,21 +271,14 @@ def save_opinion(res: dict, text: str, court: str, rule_profile: bool, root: Pat
         if (other == path or not old or old[0].get("cl_cluster_id") == cid
                 or docket_key(old[0].get("docket")) != docket_key(docket)):
             continue
-        old_filed, old_cid = str(old[0].get("date_filed") or ""), int(old[0]["cl_cluster_id"])
-        if same_opinion(old[1], body):
-            better = (old_filed, old_cid) > (filed, cid)
-        else:
-            # Same day, or a corrected release of the earlier text. A later revised opinion
-            # changes the ruling, so it is kept as its own document.
-            short, full = sorted((old[1], body), key=len)
-            if not (old_filed == filed or CORRECTED.search(full[:1500])) or not is_partial_copy(
-                    short.split("\n", 1)[-1], full):
-                continue
-            better = len(old[1]) > len(body)
-        versions.append((better, old_cid, other, *old))
+        newer = is_newer_version((str(old[0].get("date_filed") or ""), old[0]["docket"], old[1]),
+                                 (filed, docket, body))
+        if newer is not None:
+            versions.append((not newer, int(old[0]["cl_cluster_id"]), other, *old))
     best = next((v for v in versions if v[0]), None)
     if best or is_separate_opinion(text):
-        skip.add(cid)  # a better version is already saved, or this is not the ruling
+        if best:
+            skip.add(cid)  # a better version is already saved
         if best and citation and not reporter_citation(best[3]):
             write_if_changed(best[2], {**best[3], "citation": citation}, best[4])
         if best and path.exists():
@@ -333,6 +357,7 @@ def run(budget: int) -> dict:
                     results = page.get("results", [])
                     if kind == "backlog" and not results:
                         cstate["backlog_done"] = True
+                    failed = False
                     for res in results:
                         if fetcher.count >= limit:
                             break
@@ -351,12 +376,12 @@ def run(budget: int) -> dict:
                         except FetchError as exc:
                             counts["errors"] += 1
                             errors.append(f"opinion in cluster {cid}: {exc}")
-                            text = ""
+                            text, failed = "", True
                         if text:
                             counts[save_opinion(res, text, court, bool(extra_tag),
                                                 skip=skip, removed=removed)] += 1
                         filed = res.get("dateFiled")
-                        if filed:
+                        if filed and not failed:  # the next run starts at the failed case
                             if not cstate.get("newest") or filed > cstate["newest"]:
                                 cstate["newest"] = filed
                             if not cstate.get("oldest") or filed < cstate["oldest"]:

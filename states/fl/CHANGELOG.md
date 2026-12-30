@@ -47,4 +47,4 @@ Each update adds an entry here: the date, what was checked, and how many documen
 
 ## 2026-12-29
 
-- **fl-opinions**: 0 added, 2 changed, 7 removed (cleanup): each decision is now saved once, in its most complete version. 7 shorter law-reporter copies were removed and the full copies now carry the published citation (SC21-607, SC21-608, SC21-1171, SC21-1174, SC2025-0241, SC2025-1462, SC2025-1478). SC21-966 and SC2025-1730 held only the dissent; the court's opinion now comes first.
+- **fl-opinions**: 0 added, 2 changed, 7 removed (cleanup): each decision is now saved once, in its most complete version. 7 shorter law-reporter copies were removed and the full copies now carry the published citation (SC21-607, SC21-608, SC21-1171, SC21-1174, SC2025-0241, SC2025-1462, SC2025-1478). SC21-966 and SC2025-1730 held only the dissent; the court's opinion now comes first. Their appendices are only page images at the source, so the amended rule text is not included.
