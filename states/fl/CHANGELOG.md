@@ -43,3 +43,4 @@ Each update adds an entry here: the date, what was checked, and how many documen
 
 - **fl-statutes**: 0 added, 0 changed, 0 removed, 24993 unchanged (690 requests, 0 errors)
 - **fl-opinions**: 32 added, 0 changed, 0 removed, 6 unchanged (45 requests, 0 errors)
+- **fl-opinions**: 8 of the 32 removed before merging (cleanup, no fetch): shorter law-reporter copies of decisions this update also saved in full (SC18-1908, SC19-1032, SC19-1897, SC20-216, SC2024-0779, SC2025-0582, SC2025-1180, SC2025-2064). The full copies now carry the published citation.

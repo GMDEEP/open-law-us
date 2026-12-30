@@ -2,7 +2,7 @@
 id: fl/opinions/4805110
 jurisdiction: fl
 type: opinion
-citation: 'In Re: Amendments to the Florida Family Law Rules of Procedure - Forms 12.985 (a)-(g) (Collaborative Law Process) (2020-11-12)'
+citation: 345 So. 3d 1
 heading: 'In Re: Amendments to the Florida Family Law Rules of Procedure - Forms 12.985 (a)-(g) (Collaborative Law Process)'
 court_id: fla
 court_name: Supreme Court of Florida

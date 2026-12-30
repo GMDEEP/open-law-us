@@ -2,7 +2,7 @@
 id: fl/opinions/4855731
 jurisdiction: fl
 type: opinion
-citation: 'In Re: Amendments to the Florida Rules of Appellate Procedure - 2020 Regular-Cycle Report (2021-02-11)'
+citation: 345 So. 3d 30
 heading: 'In Re: Amendments to the Florida Rules of Appellate Procedure - 2020 Regular-Cycle Report'
 court_id: fla
 court_name: Supreme Court of Florida

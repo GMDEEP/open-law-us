@@ -2,7 +2,7 @@
 id: fl/opinions/10790594
 jurisdiction: fl
 type: opinion
-citation: 'In Re: Amendments to Rules Regulating the Florida Bar - Chapter 3 (2026-02-12)'
+citation: 427 So. 3d 501
 heading: 'In Re: Amendments to Rules Regulating the Florida Bar - Chapter 3'
 court_id: fla
 court_name: Supreme Court of Florida

@@ -2,7 +2,7 @@
 id: fl/opinions/10774893
 jurisdiction: fl
 type: opinion
-citation: 'In Re: Amendments to Florida Rules of Civil Procedure 1.070, 1.430, and Form 1.902 (2026-01-15)'
+citation: 426 So. 3d 470
 heading: 'In Re: Amendments to Florida Rules of Civil Procedure 1.070, 1.430, and Form 1.902'
 court_id: fla
 court_name: Supreme Court of Florida

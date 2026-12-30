@@ -2,7 +2,7 @@
 id: fl/opinions/10774891
 jurisdiction: fl
 type: opinion
-citation: 'In Re: Amendments to Rules Regulating the Florida Bar and Rules of the Supreme Court Relating to Admissions to the Bar (2026-01-15)'
+citation: 426 So. 3d 457
 heading: 'In Re: Amendments to Rules Regulating the Florida Bar and Rules of the Supreme Court Relating to Admissions to the Bar'
 court_id: fla
 court_name: Supreme Court of Florida
