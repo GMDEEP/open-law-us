@@ -2,7 +2,7 @@
 id: fl/opinions/10880248
 jurisdiction: fl
 type: opinion
-citation: 'In Re: Amendments to Florida Rules of Appellate Procedure (2026-06-25)'
+citation: 434 So. 3d 978
 heading: 'In Re: Amendments to Florida Rules of Appellate Procedure'
 court_id: fla
 court_name: Supreme Court of Florida

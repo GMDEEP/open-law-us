@@ -20,12 +20,45 @@ cites_statutes: []
 source_url: https://www.courtlistener.com/opinion/6349331/in-re-amendments-to-florida-family-law-rule-of-procedure-12510/
 source_name: CourtListener (Free Law Project)
 official: false
-retrieved_at: '2026-12-21'
-content_sha256: c4a0054cd79da703cdb083a74f32add7e7ae9c89a16a87e8669562b4beb6876d
+retrieved_at: '2026-12-29'
+content_sha256: b9f4fc2ba283b8e1845d6173a9c704fdd93879c4678d31bdb0e8af1a4184a7da
 status: active
 ---
 
 # In Re: Amendments to Florida Family Law Rule of Procedure 12.510
+
+PER CURIAM.
+
+In July 2021, the Court amended Florida Family Law Rule of Procedure 12.510 (Summary Judgment) to "incorporate into the family law rules our recent changes to Florida Rule of Civil Procedure 1.510 (Summary Judgment)."
+In re Amends. to Fla. Fam. L. Rule of Proc. 12.510,
+
+321 So. 3d 692, 692
+ (Fla. 2021). We had amended rule 1.510 to adopt almost all the text of Federal Rule of Civil Procedure 56 and to align Florida's summary judgment standard with the federal standard.
+See In re Amends. to Fla. Rule of Civil Proc. 1.510,
+
+317 So. 3d 72
+ (Fla. 2021).
+
+The amendments to rule 12.510 became effective immediately; however, because they were not published for comment before being adopted, interested persons were invited to file comments with the Court. Both The Florida Bar's Family Law Section and The Florida Bar's Family Law Rules Committee (Committee) filed comments, and the Committee appeared at the subsequent oral argument.
+
+Having considered the comments and oral argument, we now further amend rule 12.510.
+1
+ First, we amend subdivision (a) (Motion for Summary Judgment or Partial Summary Judgment) to require a detailed explanation for pro se parties of the need to respond to a summary judgment motion. Next, we amend subdivision (b) (Time to File) to provide that no motion for summary judgment may be filed while the movant's responses to mandatory disclosures are pending.
+
+Accordingly, the Florida Family Law Rules of Procedure are amended as reflected in the appendix to this opinion. New language is indicated by underscoring. The amendments shall become effec-
+
+*91
+tive immediately upon the issuance of this opinion.
+
+It is so ordered.
+
+CANADY, C.J., and POLSTON, LAWSON, MUÑIZ, COURIEL, and GROSSHANS, JJ., concur.
+
+LABARGA, J., dissents with an opinion.
+
+We have jurisdiction. See art. V, § 2(a), Fla. Const.; Fla. R. Gen. Prac. & Jud. Admin.
+
+140(d).
 
 LABARGA, J., dissenting.
 
