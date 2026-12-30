@@ -319,6 +319,11 @@ def test_court_opinion_comes_before_the_dissent():
     calls.clear()
     whole = split + [{"id": 3, "type": "combined-opinion"}]
     assert fl_opinions.decision_text(whole, fetch) == "PER CURIAM. All of it."
+    # "on-the-merits" is a ruling too, so it leads and the dissent does not hide it
+    merits = [{"id": 1, "type": "dissent"}, {"id": 2, "type": "on-the-merits"}]
+    text = {1: "LABARGA, J., dissenting.", 2: "PER CURIAM. We affirm."}
+    assert fl_opinions.decision_text(merits, lambda ref: {"plain_text": text[ref["id"]]}) == (
+        "PER CURIAM. We affirm.\n\nLABARGA, J., dissenting.")
     assert calls == [3]  # no request spent on parts already in the combined text
 
 

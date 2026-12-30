@@ -64,7 +64,7 @@ PARTIAL_COPY = 0.9  # share of the shorter ruling found in the longer text (see 
 # A case can list its opinions in any order. Whole decisions come first, then the parts
 # of a split decision with the court's own opinion ahead of concurrences and dissents.
 WHOLE_TYPES = ("combined-opinion", "unanimous-opinion")
-LEAD_TYPES = ("lead-opinion", "plurality-opinion")
+LEAD_TYPES = ("lead-opinion", "plurality-opinion", "on-the-merits")
 SEPARATE_TYPES = ("concurrence-opinion", "in-part-opinion", "dissent")
 # The line that names who wrote an opinion: "PER CURIAM." or "LaROSE, Judge." or "MUNIZ, C.J.,"
 AUTHOR_LINE = re.compile(
