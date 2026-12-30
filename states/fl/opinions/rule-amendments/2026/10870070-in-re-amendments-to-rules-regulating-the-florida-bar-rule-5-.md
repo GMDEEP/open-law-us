@@ -17,12 +17,55 @@ cites_statutes: []
 source_url: https://www.courtlistener.com/opinion/10870070/in-re-amendments-to-rules-regulating-the-florida-bar-rule-5-11/
 source_name: CourtListener (Free Law Project)
 official: false
-retrieved_at: '2026-12-21'
-content_sha256: 01c13522b837986084bc4106dcf59894801250f23aee66143b9a05984d75986f
+retrieved_at: '2026-12-29'
+content_sha256: 84e769d51db075eaaf72f2d996aa7b7a3c611e335eb2a7a1cc28a14b63c98802
 status: active
 ---
 
 # In Re: Amendments to Rules Regulating the Florida Bar - Rule 5-1.1
+
+PER CURIAM.
+
+The Florida Bar petitions this Court to amend Rule Regulating The Florida Bar 5-1.1 (Trust Accounts).
+1
+ The proposed amendments change the minimum interest rate in rule 5-1.1(g)(5) (Eligible Institution Participation in IOTA)
+2
+ that banks and other financial institutions participating in the Interest on Trust Account (IOTA) program must pay on deposited funds. With this change, the interest rate provision in the rule would match recently enacted legislation on the same subject,
+see
+ Fla. HB 893 (2026). The Florida Bar's Board of Governors approved the proposed amendments in concept by a voice vote on September 19, 2025, and the Board of Governors' Executive Committee later unanimously approved the text of the proposed amendments.
+3
+
+Consistent with rule 1-12.1(g), the Bar published formal notice of its intent to file the proposed amendments on its website and in
+The Florida Bar News.
+ The notice directed interested parties to file comments directly with the Court. No comments were received.
+
+The Court, having considered the petition, hereby amends rule 5-1.1 as proposed by the Bar. Under the amended rule, banks and financial institutions participating in the IOTA program must "pay, net of all fees and charges assessed by the eligible financial institution, the Wall Street Journal Prime Rate in effect on the first business day of each month less 300 basis points (3.00%) with a floor of 0.25% and a ceiling of 1.50%."
+
+Rule Regulating The Florida Bar 5-1.1 is amended as set forth in the appendix to this opinion. Deletions are indicated by struck-through type, and new language is indicated by underscoring. The amendments shall become effective June 30, 2026, at 12:01 a.m.
+
+It is so ordered.
+
+MUÑIZ, C.J., and LABARGA, COURIEL, GROSSHANS, FRANCIS, and SASSO, JJ., concur.
+
+TANENBAUM, J., dissents with an opinion.
+
+We have jurisdiction.
+See
+ art. V, § 15, Fla. Const.;
+see also
+ R. Regulating Fla. Bar 1-12.1.
+
+This Court first adopted a voluntary IOTA program in 1978, and then made participation mandatory for Bar members in 1989.
+See In re Int. on Tr. Accts.,
+
+538 So. 2d 448
+ (Fla. 1989). Since 1990, the IOTA program rule has included a provision governing interest rates.
+See
+ R. Regulating Fla. Bar 5-1.1(d)(4) (1990).
+
+To the extent the Bar did not follow the procedures in rule 1-12.1 in proposing these amendments, we waive the requirements of that rule.
+See
+ R. Regulating Fla. Bar 1-12.1(i).
 
 TANENBAUM, J., dissenting.
 

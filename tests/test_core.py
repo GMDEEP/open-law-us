@@ -196,6 +196,83 @@ def test_corrected_opinion_replaces_the_original(tmp_path):
     assert validate.validate(tmp_path) == []
 
 
+RULING = " ".join(f"We amend rule 12.{i} so that the word number {chr(97 + i % 26)}{chr(97 + i // 26)}x is added."
+                  for i in range(40))
+
+
+def _twins(**full_extra):
+    """The court's full release and the shorter law-reporter copy of the same decision."""
+    full = dict(_opinion_result(200, "In Re: Amendments to Rule 12"), **full_extra)
+    copy = dict(_opinion_result(201, "In re Amendments to Rule 12"), citation=["426 So. 3d 457"])
+    appendix = " ".join(f"Subdivision {chr(97 + i % 26)}{chr(97 + i // 26)}q of the rule reads as follows." for i in range(400))
+    return (full, f"Supreme Court of Florida PER CURIAM. {RULING} It is so ordered. APPENDIX {appendix}",
+            copy, f"PER CURIAM.\n{RULING}\nIt is so ordered.\nAPPENDIX\n*458\n\n*459")
+
+
+def _saved(root):
+    return {p.name.split("-")[0]: common.read_doc(p) for p in (root / "states/fl/opinions").rglob("*.md")}
+
+
+def test_reporter_copy_is_not_saved_next_to_the_full_opinion(tmp_path):
+    import fl_opinions
+    import validate
+    full, full_text, copy, copy_text = _twins()
+    for name, order in {"full-first": [(full, full_text), (copy, copy_text)],
+                        "copy-first": [(copy, copy_text), (full, full_text)]}.items():
+        root, skip = tmp_path / name, set()
+        (root / "states").mkdir(parents=True)
+        for res, text in order:
+            fl_opinions.save_opinion(res, text, "fla", True, root=root, skip=skip)
+        saved = _saved(root)
+        assert list(saved) == ["200"] and skip == {201}, name
+        assert saved["200"][0]["citation"] == "426 So. 3d 457", name  # the published citation is kept
+        assert "Subdivision" in saved["200"][1], name
+        assert validate.validate(root) == [], name
+
+
+def test_corrected_release_replaces_the_reporter_copy_but_a_revised_opinion_does_not(tmp_path):
+    import fl_opinions
+    full, full_text, copy, copy_text = _twins(dateFiled="2026-06-01")
+    for name, heading, expected in (("corrected", "CORRECTED OPINION", ["200"]),
+                                    ("revised", "REVISED OPINION", ["200", "201"])):
+        root = tmp_path / name
+        (root / "states").mkdir(parents=True)
+        fl_opinions.save_opinion(copy, copy_text, "fla", True, root=root)
+        fl_opinions.save_opinion(full, f"{heading} {full_text}", "fla", True, root=root)
+        assert sorted(_saved(root)) == expected, name
+
+
+def test_dissent_alone_is_never_saved_as_the_opinion(tmp_path):
+    import fl_opinions
+    (tmp_path / "states").mkdir()
+    skip = set()
+    res = _opinion_result(300, "In re Amendments to Rules Regulating the Florida Bar")
+    for text in ("LABARGA, J., dissenting.\n\nI cannot agree.", "MU\u00d1IZ, C.J., concurring in part and dissenting in part. I",
+                 "SASSO, J., specially concurring.\nI write"):
+        assert fl_opinions.save_opinion(res, text, "fla", True, root=tmp_path, skip=skip) == "skipped"
+    assert skip == {300} and _saved(tmp_path) == {}
+    ruling = "LaROSE, Judge.\nThe former wife appeals. BLACK, J., dissenting."
+    assert not fl_opinions.is_separate_opinion(ruling)
+
+
+def test_court_opinion_comes_before_the_dissent():
+    import fl_opinions
+    texts = {1: "LABARGA, J., dissenting.", 2: "PER CURIAM. We amend.", 3: "PER CURIAM. All of it.", 4: "Addendum."}
+    calls = []
+
+    def fetch(ref):
+        calls.append(ref["id"])
+        return {"plain_text": texts[ref["id"]]}
+
+    split = [{"id": 1, "type": "dissent"}, {"id": 4, "type": "addendum"}, {"id": 2, "type": "lead-opinion"}]
+    assert fl_opinions.decision_text(split, fetch) == "PER CURIAM. We amend.\n\nLABARGA, J., dissenting."
+    assert calls == [2, 1]
+    calls.clear()
+    whole = split + [{"id": 3, "type": "combined-opinion"}]
+    assert fl_opinions.decision_text(whole, fetch) == "PER CURIAM. All of it."
+    assert calls == [3]  # no request spent on parts already in the combined text
+
+
 def test_saved_opinions_are_not_downloaded_again(tmp_path, monkeypatch):
     import fl_opinions
     calls = []

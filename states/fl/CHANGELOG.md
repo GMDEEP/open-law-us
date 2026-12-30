@@ -44,3 +44,7 @@ Each update adds an entry here: the date, what was checked, and how many documen
 - **fl-statutes**: 0 added, 0 changed, 0 removed, 24993 unchanged (690 requests, 0 errors)
 - **fl-opinions**: 32 added, 0 changed, 0 removed, 6 unchanged (45 requests, 0 errors)
 - **fl-opinions**: 8 of the 32 removed before merging (cleanup, no fetch): shorter law-reporter copies of decisions this update also saved in full (SC18-1908, SC19-1032, SC19-1897, SC20-216, SC2024-0779, SC2025-0582, SC2025-1180, SC2025-2064). The full copies now carry the published citation.
+
+## 2026-12-29
+
+- **fl-opinions**: 0 added, 2 changed, 7 removed (cleanup): each decision is now saved once, in its most complete version. 7 shorter law-reporter copies were removed and the full copies now carry the published citation (SC21-607, SC21-608, SC21-1171, SC21-1174, SC2025-0241, SC2025-1462, SC2025-1478). SC21-966 and SC2025-1730 held only the dissent; the court's opinion now comes first.

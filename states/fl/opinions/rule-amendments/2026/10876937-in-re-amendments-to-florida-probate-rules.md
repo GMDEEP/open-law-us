@@ -2,7 +2,7 @@
 id: fl/opinions/10876937
 jurisdiction: fl
 type: opinion
-citation: 'In Re: Amendments to Florida Probate Rules (2026-06-18)'
+citation: 434 So. 3d 697
 heading: 'In Re: Amendments to Florida Probate Rules'
 court_id: fla
 court_name: Supreme Court of Florida

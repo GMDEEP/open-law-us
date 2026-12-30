@@ -9,9 +9,9 @@ day), so requests are spaced 75 seconds apart and each run uses a fixed request
 budget (default 45, under the hourly limit): newly filed opinions first, then a slice of the
 backlog, going back in time. Progress is kept in states/fl/opinions/_state.json.
 
-Only real family cases are kept from the family search (see is_family_case), a
-corrected re-release of an opinion replaces the earlier version instead of being
-saved next to it, and opinions already saved are not downloaded again.
+Only real family cases are kept from the family search (see is_family_case), each
+decision is saved once in its most complete version with the court's opinion first
+(never a dissent on its own), and opinions already saved are not downloaded again.
 """
 from __future__ import annotations
 
@@ -59,6 +59,13 @@ NOT_FAMILY_CASE = re.compile(
     r"^(the\s+)?florida\s+bar\s+v\.|^in\s+re:?\s+certification\s+of\s+need"
     r"|\bv\.\s+state(\s+of\s+florida)?\b|^state(\s+of\s+florida)?\s+v\.", re.I)
 SAME_OPINION = 0.8  # word-overlap share at which two same-docket texts are one opinion
+PARTIAL_COPY = 0.9  # share of the shorter ruling found in the longer text (see is_partial_copy)
+# A case can list its opinions in any order. Whole decisions come first, then the parts
+# of a split decision with the court's own opinion ahead of concurrences and dissents.
+WHOLE_TYPES = ("combined-opinion", "unanimous-opinion")
+PART_TYPES = ("lead-opinion", "plurality-opinion", "concurrence-opinion", "in-part-opinion", "dissent")
+SEPARATE_OPINION = re.compile(
+    r"[^\W\d_][\w.\u2019' -]{1,40},\s*(?:C\.\s*)?J\.,\s*(?:[\w-]+[ ,]+){0,6}?(?:concurring|dissenting)\b")
 RULE_QUERY = '(caseName:("In re: Amendments" OR "In re Amendments") AND (rule OR rules))'
 # Each profile: (state key, courts, query, extra topic tag, share of the run's request budget)
 PROFILES = [
@@ -68,6 +75,7 @@ PROFILES = [
 STATE_PATH = ROOT / "states/fl/opinions/_state.json"
 RULE_CASE = re.compile(r"\bin re:?\s+amendments?\b", re.I)
 RULE_FOLDER = "rule-amendments"
+CORRECTED = re.compile(r"\bCORRECTED OPINION\b")
 
 
 def slug(text: str) -> str:
@@ -120,6 +128,53 @@ def same_opinion(a: str, b: str) -> bool:
     return bool(sa | sb) and len(sa & sb) / len(sa | sb) >= SAME_OPINION
 
 
+def _ruling(text: str) -> str:
+    """The court's reasoning: from PER CURIAM (if present) up to "It is so ordered"."""
+    start = re.search(r"\bper curiam\b", text, re.I)
+    text = text[start.end():] if start else text
+    end = re.search(r"\bit is so ordered\b", text, re.I)
+    return text[:end.start()] if end else text
+
+
+def _plain(text: str) -> str:
+    """Drop page markers, numbers and line-end hyphens, which differ between publishers."""
+    return re.sub(r"\d+", " ", re.sub(r"-\s*\n\s*", "", re.sub(r"\*\d+", " ", text)))
+
+
+def is_partial_copy(short: str, full: str) -> bool:
+    """True when `short` is the same ruling as `full` with parts missing. CourtListener often
+    has the court's own release and a law-reporter copy whose appendix is only page images."""
+    ruling = _shingles(_plain(_ruling(short)))
+    return len(ruling & _shingles(_plain(full))) / len(ruling) >= PARTIAL_COPY
+
+
+def is_separate_opinion(text: str) -> bool:
+    """True when the text opens with one judge's dissent or concurrence, not the ruling."""
+    return bool(SEPARATE_OPINION.match(text.strip()))
+
+
+def decision_text(refs: list[dict], fetch) -> str:
+    """Text of one decision, the court's opinion first. `fetch(ref)` returns an API opinion."""
+    order = {t: i for i, t in enumerate(WHOLE_TYPES + PART_TYPES)}
+    parts: list[str] = []
+    for ref in sorted(refs, key=lambda r: order.get(r["type"], len(order)) if r.get("type") else 0):
+        kind = ref.get("type")
+        if parts and kind not in PART_TYPES:
+            break  # addendum, rehearing order and the like
+        text = opinion_text(fetch(ref)).strip()
+        if text:
+            parts.append(text)
+            if kind not in PART_TYPES:
+                break  # the whole decision is in this one text
+    return "\n\n".join(parts)
+
+
+def reporter_citation(meta: dict) -> str:
+    """The published citation of a saved opinion, or '' if it only has the name-and-date one."""
+    cite = meta.get("citation") or ""
+    return "" if cite == f"{meta.get('case_name')} ({meta.get('date_filed')})" else cite
+
+
 def search_url(court: str, filed_after: str | None, filed_before: str | None, query: str = QUERY) -> str:
     # Newer-than-cursor searches go oldest first, so a page cut short by the request
     # budget leaves the cursor before the opinions it did not reach.
@@ -137,10 +192,12 @@ def save_opinion(res: dict, text: str, court: str, rule_profile: bool, root: Pat
                  skip: set | None = None, removed: list | None = None) -> str:
     """Write one opinion to exactly one file and return 'added'/'changed'/'unchanged'/'skipped'.
 
-    'skipped' means it was not saved: a family-search hit that is not a family case, or
-    an older version of an opinion already saved. Its cluster id goes into `skip` so it
-    is never downloaded again. A newer version (e.g. a corrected opinion, same docket and
-    nearly the same text) replaces the older file; replaced files are added to `removed`.
+    'skipped' means it was not saved: a family-search hit that is not a family case, a
+    dissent or concurrence without the ruling, or a lesser version of an opinion already
+    saved. Its cluster id goes into `skip` so it is never downloaded again. A newer version
+    (e.g. a corrected opinion, same docket and nearly the same text) replaces the older
+    file, and a complete copy replaces a partial one (see is_partial_copy). The file that
+    stays takes over the published citation; replaced files are added to `removed`.
 
     The family search and the rule-amendment search can both return the same Florida
     Supreme Court opinion (e.g. probate-rule amendments that mention relocation). Every
@@ -174,27 +231,46 @@ def save_opinion(res: dict, text: str, court: str, rule_profile: bool, root: Pat
             path = other  # keep the file that already exists
             tags |= old_tags
     docket = res.get("docketNumber") or ""
-    versions = []  # other saved versions of this opinion: (date_filed, cluster id, path)
+    citation = "; ".join(res.get("citation") or [])
+    if not citation and path.exists():
+        citation = reporter_citation((read_doc(path) or ({}, ""))[0])
+    versions = []  # other saved versions of this opinion: (is better, cluster id, path, meta, body)
     for other in sorted((root / "states/fl/opinions").glob("*/*/*.md")) if docket_key(docket) else []:
         old = read_doc(other)
-        if (other != path and old and old[0].get("cl_cluster_id") != cid
-                and docket_key(old[0].get("docket")) == docket_key(docket) and same_opinion(old[1], body)):
-            versions.append((str(old[0].get("date_filed") or ""), int(old[0]["cl_cluster_id"]), other))
-    if versions and max(versions)[:2] > (filed, cid):
-        skip.add(cid)  # a newer version is already saved
-        if path.exists():
+        if (other == path or not old or old[0].get("cl_cluster_id") == cid
+                or docket_key(old[0].get("docket")) != docket_key(docket)):
+            continue
+        old_filed, old_cid = str(old[0].get("date_filed") or ""), int(old[0]["cl_cluster_id"])
+        if same_opinion(old[1], body):
+            better = (old_filed, old_cid) > (filed, cid)
+        else:
+            # Same day, or a corrected release of the earlier text. A later revised opinion
+            # changes the ruling, so it is kept as its own document.
+            short, full = sorted((old[1], body), key=len)
+            if not (old_filed == filed or CORRECTED.search(full[:1500])) or not is_partial_copy(
+                    short.split("\n", 1)[-1], full):
+                continue
+            better = len(old[1]) > len(body)
+        versions.append((better, old_cid, other, *old))
+    best = next((v for v in versions if v[0]), None)
+    if best or is_separate_opinion(text):
+        skip.add(cid)  # a better version is already saved, or this is not the ruling
+        if best and citation and not reporter_citation(best[3]):
+            write_if_changed(best[2], {**best[3], "citation": citation}, best[4])
+        if best and path.exists():
             path.unlink()
             removed.append(path)
         return "skipped"
-    for _, old_cid, other in versions:
-        other.unlink()  # this opinion supersedes the older version
+    for _, old_cid, other, old_meta, _ in versions:
+        citation = citation or reporter_citation(old_meta)
+        other.unlink()  # this opinion supersedes the lesser version
         skip.add(old_cid)
         removed.append(other)
     meta = {
         "id": f"fl/opinions/{cid}",
         "jurisdiction": "fl",
         "type": "opinion",
-        "citation": "; ".join(res.get("citation") or []) or f"{case} ({filed})",
+        "citation": citation or f"{case} ({filed})",
         "heading": case,
         "court_id": court,
         "court_name": res.get("court") or COURTS[court],
@@ -270,19 +346,15 @@ def run(budget: int) -> dict:
                         if cid in skip or (saved and not misplaced):
                             counts["unchanged" if saved else "skipped"] += 1
                             refs = []  # already saved or ruled out: no download
-                        for op_ref in refs:
-                            try:
-                                op = get_json(f"{API}/opinions/{op_ref['id']}/")
-                            except FetchError as exc:
-                                counts["errors"] += 1
-                                errors.append(f"opinion {op_ref.get('id')}: {exc}")
-                                continue
-                            text = opinion_text(op).strip()
-                            if not text:
-                                continue
+                        try:
+                            text = decision_text(refs, lambda r: get_json(f"{API}/opinions/{r['id']}/"))
+                        except FetchError as exc:
+                            counts["errors"] += 1
+                            errors.append(f"opinion in cluster {cid}: {exc}")
+                            text = ""
+                        if text:
                             counts[save_opinion(res, text, court, bool(extra_tag),
                                                 skip=skip, removed=removed)] += 1
-                            break  # lead opinion only
                         filed = res.get("dateFiled")
                         if filed:
                             if not cstate.get("newest") or filed > cstate["newest"]:
